@@ -4,6 +4,6 @@ dagster-docker==0.29.32
 geopandas==1.2.0
 GeoAlchemy2==0.21.0
 defusedxml==0.7.1
-pandas==2.2.3
+pandas==3.1.2
 jinja2==3.1.6
 datex2-xml2json==0.0.5
