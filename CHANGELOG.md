@@ -4,6 +4,11 @@ The changelog lists most feature changes between each release.
 
 ## [unreleased]
 
+## 2026-12-07
+
+- ⚠️ change: bump [datex2-xml2json](https://pypi.org/project/datex2-xml2json/) to `0.0.5`. Note: GeoJSON and GeoParquet's property `routeCommendation` has been replaced by `routeCommendations` which is now an array of strings, and a couple of `overallSituation` properties have been added (see the [changelog](https://github.com/datex2-tools/datex2-xml2json/blob/b43d0f785cb4f8f8d60f77a99a67860f6c854859/CHANGELOG.md#005) for details).
+- change: bump dagster to v1.13.32 and dagster-docker to v0.29.32.
+
 ## 2026-11-10
 - ⚠️ Addition: New public asset `traffic/roadworks/roadworks_and_events_bw.parquet`, which, for now, bundles situation records of the three situation publications [roadworks_adb_short_term](https://mobilithek.info/offers/641235133820284928), [roadworks_adb_long_term](https://mobilithek.info/offers/641228542228467712) and [roadworks_svzbw](https://mobilithek.info/offers/-5342395678156131804). The conversion/merging logic is provided via [datex2-xml2json](https://pypi.org/project/datex2-xml2json/). This requires a new ENV VAR:
   - `GEOPARQUET_TEMP_DIR`: the directory into which temporary parquet files are generated before they are aggregated to `traffic/roadworks/roadworks_and_events_bw.parquet`
