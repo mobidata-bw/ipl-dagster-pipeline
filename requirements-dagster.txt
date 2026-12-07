@@ -1,5 +1,5 @@
-dagster==1.13.29
-dagster-graphql==1.13.29
-dagster-webserver==1.13.29
-dagster-postgres==0.29.29
-dagster-docker==0.29.29
+dagster==1.13.32
+dagster-graphql==1.13.32
+dagster-webserver==1.13.32
+dagster-postgres==0.29.32
+dagster-docker==0.29.32
