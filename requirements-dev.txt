@@ -1,6 +1,6 @@
 types-requests==2.33.0.20261030
 types-urllib3==1.26.25.14
-types-psycopg2==2.9.21.20261030
+types-psycopg2==2.9.21.20261204
 pandas-stubs==2.2.3.250308
 types-geopandas==1.2.0.20261107
 # for docker currently no official stubs exist, see https://github.com/docker/docker-py/issues/2796
