@@ -1,5 +1,5 @@
 # syntax = docker/dockerfile:1
-FROM python:3.12-slim
+FROM python:3.14-slim
 
 LABEL org.opencontainers.image.title="MobiData-BW Data Pipeline API"
 LABEL org.opencontainers.image.authors="Holger Bruch <hb@mfdz.de>, MobiData-BW IPL contributors <mobidata-bw@nvbw.de>"
@@ -20,4 +20,5 @@ RUN apt update && apt install -y \
 
 # Copy and install requirements
 COPY requirements.txt requirements-pipeline-gdal.txt requirements-pipeline.txt requirements-dev.txt requirements-dagster.txt /opt/dagster/app/
-RUN pip install -r requirements.txt
+# GDAL bindings must match the OS libgdal version (see requirements-pipeline-gdal.txt)
+RUN pip install "GDAL==$(gdal-config --version)" && pip install -r requirements.txt
