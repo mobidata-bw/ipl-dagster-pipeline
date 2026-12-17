@@ -1,2 +1,5 @@
-# Because a specific version of the PyPi GDAL package depends on specific OS library versions, and because Ubuntu (LTS) currently only provides *older* versions of them, we ping GDAL to v3.6 here.
-GDAL~=3.6.4
+# The PyPI GDAL package is source-only and must match the system libgdal version
+# (bindings require libgdal >= their own version). Therefore it is not pinned here:
+# install it first with `pip install "GDAL==$(gdal-config --version)"` (as the
+# Dockerfiles and CI do); pip then treats this requirement as satisfied.
+GDAL

@@ -10,7 +10,7 @@ It uses [Dagster](https://dagster.io) to retrieve and transform several datasour
 
 ### Prerequisites
 
-If you intend to run this project locally via `dagster dev`, you need to have python 3.12.
+If you intend to run this project locally via `dagster dev`, you need to have python 3.14.
 
 To install all required libraries, use
 
