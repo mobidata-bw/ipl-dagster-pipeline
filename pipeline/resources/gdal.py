@@ -15,8 +15,7 @@
 from typing import Optional
 
 from dagster import ConfigurableResource
-from osgeo import ogr
-from osgeo_utils.samples import ogr2ogr
+from osgeo import gdal, ogr
 
 
 # need mypy to ignore following line due to https://github.com/dagster-io/dagster/issues/17443
@@ -27,29 +26,40 @@ class Ogr2OgrResource(ConfigurableResource):  # type: ignore
     port: int = 5432
     database: Optional[str]
 
-    def import_file(self, file_to_import: str, pg_use_copy=True, schema: str = 'public', layer: str | None = None):
+    def import_file(
+        self,
+        file_to_import: str,
+        pg_use_copy=True,
+        schema: str = 'public',
+        layer: str | None = None,
+        geometry_name: str = 'wkb_geometry',
+    ):
         connect_string = self._connect_string()
-        schema_param = f'SCHEMA={schema}'
-        args = [
-            'ogr2ogr',
-            '-f',
-            'PostgreSQL',
-            connect_string,
-            '-lco',
-            schema_param,
-            '-overwrite',
-        ]
 
+        gdal.UseExceptions()
+
+        translate_kwargs = dict(
+            format='PostgreSQL',
+            accessMode='overwrite',
+            # VectorTranslate (C++ ogr2ogr) keeps the source's geometry column name (e.g. 'geom' for GeoPackages),
+            # whereas the formerly used Python ogr2ogr sample always created 'wkb_geometry'. Set it explicitly.
+            layerCreationOptions=[f'SCHEMA={schema}', f'GEOMETRY_NAME={geometry_name}'],
+        )
+        if layer is not None:
+            translate_kwargs['layerName'] = layer  # -nln layer
+            translate_kwargs['layers'] = [layer]  # source layer to read from file_to_import
+
+        # --config PG_USE_COPY YES: set it for this call only, then put back the old value
+        old_pg_use_copy = gdal.GetConfigOption('PG_USE_COPY')
         if pg_use_copy:
-            args.extend(['--config', 'PG_USE_COPY', 'YES'])
-        if layer is not None:
-            args.extend(['-nln', layer])
+            gdal.SetConfigOption('PG_USE_COPY', 'YES')
+        try:
+            ds = gdal.VectorTranslate(connect_string, file_to_import, **translate_kwargs)
+            exit_code = 0 if ds is not None else 1
+            ds = None  # close the connection and flush writes
+        finally:
+            gdal.SetConfigOption('PG_USE_COPY', old_pg_use_copy)
 
-        args.append(file_to_import)
-        if layer is not None:
-            args.append(layer)
-        ogr.UseExceptions()
-        exit_code = ogr2ogr.main(args)
         if exit_code != 0:
             raise Exception(f'Could not import {file_to_import}')
         return
