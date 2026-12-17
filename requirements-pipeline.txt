@@ -1,6 +1,6 @@
-dagster==1.13.32
-dagster-postgres==0.29.32
-dagster-docker==0.29.32
+dagster==1.13.35
+dagster-postgres==0.29.35
+dagster-docker==0.29.35
 geopandas==1.2.0
 GeoAlchemy2==0.21.0
 defusedxml==0.7.1
