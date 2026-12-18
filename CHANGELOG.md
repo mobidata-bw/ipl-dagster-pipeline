@@ -4,6 +4,8 @@ The changelog lists most feature changes between each release.
 
 ## [unreleased]
 
+## 2026-12-18
+
 - ⚠️ adapt to [schema-based GTFS import using `postgis-gtfs-importer` v8](https://github.com/mobidata-bw/ipl-orchestration/blob/2188f5351995e3b14e099f740210c52bc2b6934a/CHANGELOG.md#gtfs-import-changes)
 
 ## 2026-12-07
