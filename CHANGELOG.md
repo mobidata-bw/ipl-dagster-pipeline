@@ -4,6 +4,8 @@ The changelog lists most feature changes between each release.
 
 ## [unreleased]
 
+- ⚠️ adapt to [schema-based GTFS import using `postgis-gtfs-importer` v8](https://github.com/mobidata-bw/ipl-orchestration/blob/2188f5351995e3b14e099f740210c52bc2b6934a/CHANGELOG.md#gtfs-import-changes)
+
 ## 2026-12-07
 
 - ⚠️ change: bump [datex2-xml2json](https://pypi.org/project/datex2-xml2json/) to `0.0.5`. Note: GeoJSON and GeoParquet's property `routeCommendation` has been replaced by `routeCommendations` which is now an array of strings, and a couple of `overallSituation` properties have been added (see the [changelog](https://github.com/datex2-tools/datex2-xml2json/blob/b43d0f785cb4f8f8d60f77a99a67860f6c854859/CHANGELOG.md#005) for details).
