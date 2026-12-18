@@ -44,8 +44,7 @@ import_op = docker_container_op.configured(
             'POSTGREST_USER=' + os.getenv('IPL_GTFS_DB_POSTGREST_USER'),
             'POSTGREST_PASSWORD=' + os.getenv('IPL_GTFS_DB_POSTGREST_PASSWORD'),
             'POSTGREST_STATEMENT_COST_LIMIT=' + os.getenv('IPL_GTFS_API_COST_LIMIT'),
-            'GTFS_IMPORTER_SCHEMA=' + os.getenv('IPL_GTFS_IMPORTER_SCHEMA'),
-            'GTFSTIDY_REMOVE_REDUNDANT_STOPS=false',
+            'GTFSTIDY_BEFORE_IMPORT=' + os.getenv('IPL_GTFS_IMPORTER_GTFSTIDY_BEFORE_IMPORT'),
         ],
         'container_kwargs': {
             # > Remove the container when it has finished running. Default: False.
