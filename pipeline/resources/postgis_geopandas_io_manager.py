@@ -225,9 +225,27 @@ class PostGISGeoPandasIOManager(PostgreSQLPandasIOManager):  # type: ignore
         schema, table = self._get_schema_table(context.asset_key)
 
         if isinstance(obj, geopandas.GeoDataFrame):
-            with connect_postgresql(config=self._config) as con:
+            # All statements run in one transaction: if writing fails, a dropped table
+            # or deleted rows are restored. As the transaction is already started here,
+            # pandas/geopandas don't commit on their own.
+            with connect_postgresql(config=self._config) as con, con.begin():
                 self._create_schema_if_not_exists(schema, con)
                 table_exists = self._has_table(con, schema, table)
+                columns_to_keep: list[tuple[str, str]] = []
+                if table_exists:
+                    recreate_reason = self._get_recreate_reason(con, schema, table, obj)
+                    if recreate_reason:
+                        if context.has_partition_key:
+                            raise ValueError(
+                                f'Schema of {schema}.{table} changed ({recreate_reason}), but recreating a partitioned'
+                                ' table would delete all other partitions. Please migrate the table manually.'
+                            )
+                        context.log.info(f'Recreating table {schema}.{table}, as {recreate_reason}')
+                        # Columns no longer contained in the frame might be missing only temporarily,
+                        # so they are re-added to the recreated table
+                        columns_to_keep = self._get_columns_missing_in_frame(con, schema, table, obj)
+                        self._drop_table(schema, table, con)
+                        table_exists = False
                 if table_exists:
                     if context.has_partition_key:
                         # add additional column (name? for now just partition)
@@ -256,10 +274,72 @@ class PostGISGeoPandasIOManager(PostgreSQLPandasIOManager):  # type: ignore
                     # create primary key (to_postgis doesn't create these,
                     # though index=True suggests this)
                     self._create_primary_key(schema, table, obj.index.names, con)
-                con.connection.commit()
+                for column_name, column_type in columns_to_keep:
+                    self._add_column(schema, table, column_name, column_type, con)
                 context.add_output_metadata({'num_rows': len(obj), 'table_name': f'{schema}.{table}'})
         else:
             super().handle_output(context, obj)
+
+    def _get_recreate_reason(
+        self, con: Connection, schema: str, table: str, obj: geopandas.GeoDataFrame
+    ) -> Optional[str]:
+        """
+        Returns why the existing table can't take the frame's rows, or None if it can.
+        Columns missing in the frame are no reason, they are left empty.
+        Changed types/geometry SRIDs and primary keys are currently not detected.
+        """
+        frame_columns = self._get_frame_columns(obj)
+        table_columns = self._get_table_columns(con, schema, table)
+        new_columns = [column for column in frame_columns if column not in table_columns]
+        if new_columns:
+            return f'new columns {new_columns} were added'
+
+        # Note: neither geometry column nor primary key changes are detected for now...
+        return None
+
+    def _get_frame_columns(self, obj: pandas.DataFrame) -> list[str]:
+        # Unnamed index levels are written by pandas as 'index' or 'level_<n>'
+        index_names = [
+            name if name is not None else ('index' if obj.index.nlevels == 1 else f'level_{i}')
+            for i, name in enumerate(obj.index.names)
+        ]
+        return [*index_names, *obj.columns]
+
+    def _get_table_columns(self, con: Connection, schema: str, table: str) -> dict[str, str]:
+        """Returns the table's columns with their full type definition, e.g. geometry(Point,4326)."""
+        with closing(con.connection.cursor()) as c:
+            c.execute(
+                """SELECT a.attname, format_type(a.atttypid, a.atttypmod)
+                     FROM pg_attribute a
+                    WHERE a.attrelid = format('%%I.%%I', %s, %s)::regclass
+                      AND a.attnum > 0 AND NOT a.attisdropped
+                    ORDER BY a.attnum""",
+                (schema, table),
+            )
+            return dict(c.fetchall())
+
+    def _get_columns_missing_in_frame(
+        self, con: Connection, schema: str, table: str, obj: pandas.DataFrame
+    ) -> list[tuple[str, str]]:
+        frame_columns = self._get_frame_columns(obj)
+        return [
+            (name, column_type)
+            for name, column_type in self._get_table_columns(con, schema, table).items()
+            if name not in frame_columns
+        ]
+
+    def _drop_table(self, schema: str, table: str, con: Connection):
+        # No CASCADE: if other objects (e.g. views) depend on this table, dropping fails
+        # instead of silently deleting them.
+        self._assert_sql_safety(schema, table)
+        with closing(con.connection.cursor()) as c:
+            c.execute(f'DROP TABLE {schema}.{table}')
+
+    def _add_column(self, schema: str, table: str, column_name: str, column_type: str, con: Connection):
+        self._assert_sql_safety(schema, table, column_name)
+        with closing(con.connection.cursor()) as c:
+            # column_type stems from postgres' format_type, so it is safe to use here
+            c.execute(f'ALTER TABLE {schema}.{table} ADD COLUMN {column_name} {column_type}')
 
     def _load_input(
         self, con: Connection, table: str, schema: str, columns: Optional[Sequence[str]], context: InputContext
