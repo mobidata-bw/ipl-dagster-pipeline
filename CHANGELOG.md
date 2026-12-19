@@ -3,6 +3,9 @@
 The changelog lists most feature changes between each release.
 
 ## [unreleased]
+- change: bump dagster to v1.13.35 and dagster-docker to v0.29.35, and other dependency updates
+- ⚠️roadworks database table asset: The roadworks asset now includes long term and short term Autobahn roadworks. The source is stated in property `reference` and is either `roadworks_svzbw` (formerly stated as `MobiData BW`, `roadworks_adb_long_term` and `roadworks_adb_long_term`). roadworks now have a new property `schedule`, which provides a recurring schedule which in OMS opening hours notation. It lists the time windows per weekday on which this roadwork is active.
+- fix: `datex2-xml2json` has been upgraded to [0.0.6](https://github.com/datex2-tools/datex2-xml2json/blob/9493c048fe17c6ee1400ef3bae8bae5c8441cee2/CHANGELOG.md#006), which fixes an issue with missing `originalLaneNumber` values and adds `exceptionPeriods`
 
 ## 2026-12-18
 

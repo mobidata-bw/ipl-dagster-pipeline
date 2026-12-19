@@ -18,11 +18,11 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-import datex2_xml2json.merge as datex2_merge
 import datex2_xml2json.transformer as datex2_transformer
 import geopandas as gpd
 import pandas as pd
 from dagster import AutomationCondition, asset
+from datex2_xml2json.merge import merge_json_files, merge_partition
 
 from pipeline.transformer.cifs import DatexII2CifsTransformer
 from pipeline.util.urllib import download
@@ -43,6 +43,8 @@ ROADWORKS_SVZBW_DATEX2_FILENAME = 'roadworks_svzbw.datex2.xml'
 INCIDENTS_LMSBW_DATEX2_FIILENAME = 'incidents_lmsbw.datex2.xml'
 # Resulting file is named roadworks_and_events_bw, which will shortly be added in a follow up PR
 ROADWORKS_AND_EVENTS_PARQUET_FILENAME = 'roadworks_and_events_bw.parquet'
+ROADWORKS_AND_EVENTS_CIFS_FILENAME = 'roadworks_and_events_bw.cifs.json'
+ROADWORKS_AND_EVENTS_CIFS_GEOJSON_FILENAME = 'roadworks_and_events_bw.cifs.geojson'
 
 # Source identification, custom shortnames we use as IDs for our datasources
 ROADWORKS_ADB_SHORT_TERM_SOURCE_IDENTIFICATION = 'roadworks_adb_short_term'
@@ -60,32 +62,40 @@ INCIDENTS_ASSET_KEY_PREFIX = ['traffic', 'incidents']
 logger = logging.getLogger(__name__)
 
 
-def _datex2_to_geoparquet(datex2_filename: str, source_identification: str, publication_identifier: str) -> None:
+def _convert_datex2v2_to_output_formats(
+    datex2_filename: str, source_identification: str, publication_identifier: str
+) -> None:
     """
     Transforms the published DATEX2 file `datex2_filename` (in the roadworks web folder) into
-    `GEOPARQUET_TEMP_DIR/<stem>.parquet`, from where `roadworks_and_events_bw_geoparquet` merges it.
+    all output formats datex2-xml2json supports and writes them to `GEOPARQUET_TEMP_DIR/`.
 
-    The parquet file is generated in a private temp dir inside GEOPARQUET_TEMP_DIR (same filesystem, and
+    The files are generated in a private temp dir inside GEOPARQUET_TEMP_DIR (same filesystem, and
     not matched by the merge's `*.parquet` glob) and then atomically moved into place, so a concurrently
     running merge never reads a partially written file.
     """
     source_file = Path(WEB_ROOT, *ROADWORKS_ASSET_KEY_PREFIX, datex2_filename)
     target_dir = Path(GEOPARQUET_TEMP_DIR)
     target_dir.mkdir(parents=True, exist_ok=True)
-    # transform() names its output <stem of input file><format suffix>
-    parquet_filename = source_file.stem + '.parquet'
 
     with tempfile.TemporaryDirectory(dir=target_dir, prefix='.tmp-') as tmp_dir:
         datex2_transformer.transform(
             filename=str(source_file),
             outDir=tmp_dir,
             input_format=datex2_transformer.InputFormat.DATEX2_2_2_XML,
-            output_format=datex2_transformer.OutputFormat.GEOPARQUET,
+            output_format=None,  # generate all output formats
             validate=False,
             sourceIdentification=source_identification,
             publicationIdentifier=publication_identifier,
         )
+        # transform() names its output <stem of input file><format suffix>
+        parquet_filename = source_file.stem + '.parquet'
         Path(tmp_dir, parquet_filename).replace(target_dir / parquet_filename)
+        cifs_filename = source_file.stem + '.cifs.json'
+        Path(tmp_dir, cifs_filename).replace(target_dir / cifs_filename)
+        cifs_geojson_filename = source_file.stem + '.cifs.geojson'
+        Path(tmp_dir, cifs_geojson_filename).replace(target_dir / cifs_geojson_filename)
+        # datexII_3_7_filename = source_file.stem + '.json'
+        # Path(tmp_dir, datexII_3_7_filename).replace(target_dir / datexII_3_7_filename)
 
 
 @asset(
@@ -149,17 +159,16 @@ def roadworks_adb_short_term_datex2() -> None:
 
 
 @asset(
-    compute_kind='GeoParquet',
     deps={'roadworks_adb_short_term_datex2'},
     group_name='traffic',
     automation_condition=AutomationCondition.eager(),
     key_prefix=ROADWORKS_ASSET_KEY_PREFIX,
 )
-def roadworks_adb_short_term_geoparquet() -> None:
+def roadworks_adb_short_term_converted() -> None:
     """
     Transforms short term roadworks from AdB to GeoParquet.
     """
-    _datex2_to_geoparquet(
+    _convert_datex2v2_to_output_formats(
         ROADWORKS_ADB_SHORT_TERM_DATEX2_FIILENAME,
         ROADWORKS_ADB_SHORT_TERM_SOURCE_IDENTIFICATION,
         ROADWORKS_ADB_SHORT_TERM_PUBLICATION_IDENTIFIER,
@@ -197,17 +206,16 @@ def roadworks_adb_long_term_datex2() -> None:
 
 
 @asset(
-    compute_kind='GeoParquet',
     deps={'roadworks_adb_long_term_datex2'},
     group_name='traffic',
     automation_condition=AutomationCondition.eager(),
     key_prefix=ROADWORKS_ASSET_KEY_PREFIX,
 )
-def roadworks_adb_long_term_geoparquet() -> None:
+def roadworks_adb_long_term_converted() -> None:
     """
     Transforms long term roadworks from AdB to GeoParquet.
     """
-    _datex2_to_geoparquet(
+    _convert_datex2v2_to_output_formats(
         ROADWORKS_ADB_LONG_TERM_DATEX2_FIILENAME,
         ROADWORKS_ADB_LONG_TERM_SOURCE_IDENTIFICATION,
         ROADWORKS_ADB_LONG_TERM_PUBLICATION_IDENTIFIER,
@@ -238,17 +246,16 @@ def roadworks_svzbw_datex2() -> None:
 
 
 @asset(
-    compute_kind='GeoParquet',
     deps={'roadworks_svzbw_datex2'},
     group_name='traffic',
     automation_condition=AutomationCondition.eager(),
     key_prefix=ROADWORKS_ASSET_KEY_PREFIX,
 )
-def roadworks_svzbw_geoparquet() -> None:
+def roadworks_svzbw_converted() -> None:
     """
     Transforms roadworks from SVZ-BW to GeoParquet.
     """
-    _datex2_to_geoparquet(
+    _convert_datex2v2_to_output_formats(
         ROADWORKS_SVZBW_DATEX2_FILENAME,
         ROADWORKS_SVZBW_SOURCE_IDENTIFICATION,
         ROADWORKS_SVZBW_PUBLICATION_IDENTIFIER,
@@ -256,8 +263,50 @@ def roadworks_svzbw_geoparquet() -> None:
 
 
 @asset(
+    compute_kind='CIFS',
+    deps={'roadworks_svzbw_converted', 'roadworks_adb_long_term_converted', 'roadworks_adb_short_term_converted'},
+    group_name='traffic',
+    automation_condition=AutomationCondition.eager(),
+    key_prefix=ROADWORKS_ASSET_KEY_PREFIX,
+)
+def roadworks_and_events_bw_cifs() -> None:
+    """
+    Merges all roadwork and event .parquet files into a single GeoParquet.
+    """
+    destination_file = Path(WEB_ROOT, *ROADWORKS_ASSET_KEY_PREFIX, ROADWORKS_AND_EVENTS_CIFS_FILENAME)
+    destination_file.parent.mkdir(parents=True, exist_ok=True)
+    # Merge into a temp file next to the destination (same filesystem, so the final replace is an atomic
+    # rename and web clients never see a partially written file)...
+    tmp_file = destination_file.with_name(destination_file.name + '.tmp')
+    merge_json_files([os.path.join(GEOPARQUET_TEMP_DIR, '*.cifs.json')], str(tmp_file))
+    # ...then replace the former file
+    tmp_file.replace(destination_file)
+
+
+@asset(
+    compute_kind='CIFS',
+    deps={'roadworks_svzbw_converted', 'roadworks_adb_long_term_converted', 'roadworks_adb_short_term_converted'},
+    group_name='traffic',
+    automation_condition=AutomationCondition.eager(),
+    key_prefix=ROADWORKS_ASSET_KEY_PREFIX,
+)
+def roadworks_and_events_bw_cifs_geojson() -> None:
+    """
+    Merges all roadwork and event .parquet files into a single GeoParquet.
+    """
+    destination_file = Path(WEB_ROOT, *ROADWORKS_ASSET_KEY_PREFIX, ROADWORKS_AND_EVENTS_CIFS_GEOJSON_FILENAME)
+    destination_file.parent.mkdir(parents=True, exist_ok=True)
+    # Merge into a temp file next to the destination (same filesystem, so the final replace is an atomic
+    # rename and web clients never see a partially written file)...
+    tmp_file = destination_file.with_name(destination_file.name + '.tmp')
+    merge_json_files([os.path.join(GEOPARQUET_TEMP_DIR, '*.cifs.geojson')], str(tmp_file))
+    # ...then replace the former file
+    tmp_file.replace(destination_file)
+
+
+@asset(
     compute_kind='GeoParquet',
-    deps={'roadworks_svzbw_geoparquet', 'roadworks_adb_long_term_geoparquet', 'roadworks_adb_short_term_geoparquet'},
+    deps={'roadworks_svzbw_converted', 'roadworks_adb_long_term_converted', 'roadworks_adb_short_term_converted'},
     group_name='traffic',
     automation_condition=AutomationCondition.eager(),
     key_prefix=ROADWORKS_ASSET_KEY_PREFIX,
@@ -271,7 +320,7 @@ def roadworks_and_events_bw_geoparquet() -> None:
     # Merge into a temp file next to the destination (same filesystem, so the final replace is an atomic
     # rename and web clients never see a partially written file)...
     tmp_file = destination_file.with_name(destination_file.name + '.tmp')
-    datex2_merge.merge_partition(os.path.join(GEOPARQUET_TEMP_DIR, '*.parquet'), str(tmp_file))
+    merge_partition(os.path.join(GEOPARQUET_TEMP_DIR, '*.parquet'), str(tmp_file))
     # ...then replace the former file
     tmp_file.replace(destination_file)
 
@@ -314,17 +363,19 @@ def roadworks_geojson() -> dict:
 
 
 @asset(
+    deps={'roadworks_and_events_bw_cifs_geojson'},
     compute_kind='PostGIS',
     group_name='traffic',
     io_manager_key='pg_gpd_io_manager',
     automation_condition=AutomationCondition.eager(),
 )
-def roadworks(roadworks_geojson: dict[str, Any]) -> pd.DataFrame:
+def roadworks() -> pd.DataFrame:
     """
     Imports the roadworks into PostGIS, from where they can be accessed e.g. via WMS/WFS.
     Note: only roadworks with geom_type are imported!
     """
-    roadworks_gdf = gpd.GeoDataFrame.from_features(roadworks_geojson['features'], crs='epsg:4326')
+    source_file = Path(WEB_ROOT, *ROADWORKS_ASSET_KEY_PREFIX, ROADWORKS_AND_EVENTS_CIFS_GEOJSON_FILENAME)
+    roadworks_gdf = gpd.GeoDataFrame.from_file(source_file)
     roadworks_not_linestrings = roadworks_gdf[roadworks_gdf.geom_type != 'LineString']
     if len(roadworks_not_linestrings) > 0:
         logger.warning(
