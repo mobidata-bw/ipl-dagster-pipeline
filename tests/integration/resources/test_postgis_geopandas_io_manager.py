@@ -1,5 +1,6 @@
 import os
 import uuid
+from typing import TypedDict
 
 import geopandas
 import pytest
@@ -10,8 +11,17 @@ from sqlalchemy.engine import URL
 
 from pipeline.resources.postgis_geopandas_io_manager import PostGISGeoPandasIOManager
 
+
+class DBConfig(TypedDict):
+    host: str
+    port: int
+    user: str
+    password: str
+    database: str
+
+
 # Defaults match the postgis service of docker-compose.dev.yml
-DB_CONFIG = {
+DB_CONFIG: DBConfig = {
     'host': os.getenv('TEST_POSTGIS_HOST', 'postgis'),
     'port': int(os.getenv('TEST_POSTGIS_PORT', '5432')),
     'user': os.getenv('TEST_POSTGIS_USER', 'admin'),
@@ -22,8 +32,14 @@ DB_CONFIG = {
 
 @pytest.fixture
 def engine():
-    config = dict(DB_CONFIG)
-    url = URL.create('postgresql+psycopg2', username=config.pop('user'), **config)
+    url = URL.create(
+        'postgresql+psycopg2',
+        username=DB_CONFIG['user'],
+        password=DB_CONFIG['password'],
+        host=DB_CONFIG['host'],
+        port=DB_CONFIG['port'],
+        database=DB_CONFIG['database'],
+    )
     engine = create_engine(url)
     try:
         with engine.connect() as con:
