@@ -36,11 +36,11 @@ lint-fix:
 	$(PYTHON_RUN) ruff check --fix ./pipeline ./tests
 	$(PYTHON_RUN) ruff format ./pipeline ./tests
 	# mypy has no fix mode, we run it anyway to report (unfixable) errors
-	$(PYTHON_RUN) mypy ./pipeline
+	$(PYTHON_RUN) mypy ./pipeline ./tests ./scripts
 
 # Check with formatter and linter
 .PHONY: lint-check
 lint-check:
 	$(PYTHON_RUN) ruff check ${MAIN_MODULE}
 	$(PYTHON_RUN) ruff format ./pipeline ./tests
-	$(PYTHON_RUN) mypy ./pipeline
+	$(PYTHON_RUN) mypy ./pipeline ./tests ./scripts
