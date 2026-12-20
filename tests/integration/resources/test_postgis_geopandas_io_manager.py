@@ -90,7 +90,7 @@ def test_missing_column_is_kept(io_manager, engine, schema):
 
 
 def test_missing_column_is_kept_when_recreating(io_manager, engine, schema):
-    _write(io_manager, schema, _frame(name='Station A', capacity=10))
+    _write(io_manager, schema, _frame(LineString([(9.0, 48.0), (9.1, 48.1)]), name='Station A', capacity=10))
     _write(io_manager, schema, _frame(LineString([(9.0, 48.0), (9.1, 48.1)]), name='Station A'))
 
     columns = _columns(engine, schema)
