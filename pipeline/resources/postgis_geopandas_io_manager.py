@@ -57,7 +57,7 @@ class PostgreSQLPandasIOManager(ConfigurableIOManager):  # type: ignore
 
     @property
     def _config(self) -> Dict[str, Any]:
-        return self.dict()
+        return self.model_dump()
 
     def _assert_sql_safety(self, *expressions: str) -> None:
         r"""
