@@ -37,7 +37,7 @@ class JsonWebAssetIOManager(ConfigurableIOManager):  # type: ignore[misc]
 
     @property
     def _config(self) -> dict[str, Any]:
-        return self.dict()
+        return self.model_dump()
 
     def _path_and_filename(self, context: Union[InputContext, OutputContext]):
         return Path(self.destination_directory).joinpath(*context.asset_key.path).with_suffix(self.file_suffix)
