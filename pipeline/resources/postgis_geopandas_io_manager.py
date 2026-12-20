@@ -79,7 +79,7 @@ class PostgreSQLPandasIOManager(ConfigurableIOManager):  # type: ignore
                     self._truncate_table(schema, table, con)
                     if not self._has_primary_key(con, schema, table):
                         # table has no primary key yet, create primary key
-                        self._create_primary_key(schema, table, obj.index.names, con)
+                        self._create_primary_key(schema, table, self._index_column_names(obj), con)
                 else:
                     # create table with empty frame (obj[:0]) and load later via copy_from
                     obj[:0].to_sql(
@@ -91,7 +91,7 @@ class PostgreSQLPandasIOManager(ConfigurableIOManager):  # type: ignore
                     )
                     # table was just created, create primary key (to_sql doesn't create these,
                     # though index=True suggests this)
-                    self._create_primary_key(schema, table, obj.index.names, con)
+                    self._create_primary_key(schema, table, self._index_column_names(obj), con)
                 obj.reset_index()
                 sio = StringIO()
                 obj.to_csv(sio, sep='\t', na_rep='', header=False)
@@ -155,6 +155,16 @@ class PostgreSQLPandasIOManager(ConfigurableIOManager):  # type: ignore
         except UndefinedTable:
             # TODO log debug info, asset did not exist, so nothing to
             pass
+
+    def _index_column_names(self, obj: pandas.DataFrame) -> list[str]:
+        """
+        Returns the column names that to_sql/to_postgis(index=True) create for obj's index:
+        unnamed levels become 'index' (single index) or 'level_<n>' (MultiIndex).
+        """
+        names = obj.index.names
+        if len(names) == 1:
+            return [str(names[0]) if names[0] is not None else 'index']
+        return [str(name) if name is not None else f'level_{i}' for i, name in enumerate(names)]
 
     def _create_primary_key(self, schema: str, table: str, keys: list[str], con: Connection):
         with closing(con.connection.cursor()) as c:
@@ -273,7 +283,7 @@ class PostGISGeoPandasIOManager(PostgreSQLPandasIOManager):  # type: ignore
                     # table was just created or has no primary key,
                     # create primary key (to_postgis doesn't create these,
                     # though index=True suggests this)
-                    self._create_primary_key(schema, table, obj.index.names, con)
+                    self._create_primary_key(schema, table, self._index_column_names(obj), con)
                 for column_name, column_type in columns_to_keep:
                     self._add_column(schema, table, column_name, column_type, con)
                 context.add_output_metadata({'num_rows': len(obj), 'table_name': f'{schema}.{table}'})
@@ -298,12 +308,7 @@ class PostGISGeoPandasIOManager(PostgreSQLPandasIOManager):  # type: ignore
         return None
 
     def _get_frame_columns(self, obj: pandas.DataFrame) -> list[str]:
-        # Unnamed index levels are written by pandas as 'index' or 'level_<n>'
-        index_names = [
-            name if name is not None else ('index' if obj.index.nlevels == 1 else f'level_{i}')
-            for i, name in enumerate(obj.index.names)
-        ]
-        return [*index_names, *obj.columns]
+        return [*self._index_column_names(obj), *(str(column) for column in obj.columns)]
 
     def _get_table_columns(self, con: Connection, schema: str, table: str) -> dict[str, str]:
         """Returns the table's columns with their full type definition, e.g. geometry(Point,4326)."""
